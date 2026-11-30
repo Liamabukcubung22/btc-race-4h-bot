@@ -7,7 +7,7 @@ pullback to the fast EMA inside an uptrend:
   - EMA8 > EMA21 (uptrend), and
   - close >= EMA200 * (1 - 0.002) (not far below the slow trend), and
   - 60-bar return >= -0.1% (no sharp 1-hour slide), and
-  - close < EMA8 (pulled back to/below the fast EMA).
+  - close <= EMA8 * (1 + 0.0005) (pulled back to the fast EMA).
 
 Each slice is sold whole when any of these hits, exits decided before entries
 on every bar:
@@ -17,12 +17,6 @@ on every bar:
   - trailing: peak gain >= +0.1% and close <= peak * (1 - 0.002), or
   - trend flip: EMA8 <= EMA21 (sell every slice), or
   - held >= 720 bars.
-
-All slices exiting on one bar leave in a single sell order for their summed
-quantity: the replay refuses a sell worth under $100 at the latest close
-unless it empties the position, so one order per exiting slice would strand
-every slice that slipped under $100, while a single order for all of them
-(or for the whole position on a flip) clears the bar.
 
 EMAs are standard (alpha = 2 / (n + 1)), seeded with the first close.
 Orders decided on a bar fill at the next bar's open; fills reported in the
@@ -47,6 +41,7 @@ SL_GAIN = -0.002
 TRAIL_PEAK_GAIN = 0.001
 TRAIL_GIVEBACK = 0.002
 EMA200_TOL = 0.002
+PULLBACK_TOL = 0.0005
 RET60_MIN = -0.001
 
 
@@ -126,18 +121,14 @@ class Bot:
             ):
                 exiting.append(s)
         exiting_ids = {id(s) for s in exiting}
-        if exiting:
-            # One sell order for every slice leaving on this bar (their summed
-            # quantity); a sell that empties the position is exempt from the
-            # $100 minimum notional, and a combined order clears it otherwise.
+        for s in exiting:
             cid = state.client_id()
-            for s in exiting:
-                s.sell_cid = cid
+            s.sell_cid = cid
             orders.append(
                 {
                     "side": "sell",
                     "symbol": SYMBOL,
-                    "qty": sum(s.qty for s in exiting),
+                    "qty": s.qty,
                     "max_slippage_bps": MAX_SLIPPAGE_BPS,
                     "client_id": cid,
                 }
@@ -158,7 +149,7 @@ class Bot:
                 and close >= self.ema200 * (1.0 - EMA200_TOL)
                 and ret60 is not None
                 and ret60 >= RET60_MIN
-                and close < self.ema8
+                and close <= self.ema8 * (1.0 + PULLBACK_TOL)
             ):
                 cid = state.client_id()
                 orders.append(
