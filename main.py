@@ -18,6 +18,12 @@ on every bar:
   - trend flip: EMA8 <= EMA21 (sell every slice), or
   - held >= 720 bars.
 
+All slices exiting on one bar leave in a single sell order for their summed
+quantity: the replay refuses a sell worth under $100 at the latest close
+unless it empties the position, so one order per exiting slice would strand
+every slice that slipped under $100, while a single order for all of them
+(or for the whole position on a flip) clears the bar.
+
 EMAs are standard (alpha = 2 / (n + 1)), seeded with the first close.
 Orders decided on a bar fill at the next bar's open; fills reported in the
 next batch open slices (buys) and close them (sells). No clock, no network,
@@ -121,14 +127,18 @@ class Bot:
             ):
                 exiting.append(s)
         exiting_ids = {id(s) for s in exiting}
-        for s in exiting:
+        if exiting:
+            # One sell order for every slice leaving on this bar (their summed
+            # quantity); a sell that empties the position is exempt from the
+            # $100 minimum notional, and a combined order clears it otherwise.
             cid = state.client_id()
-            s.sell_cid = cid
+            for s in exiting:
+                s.sell_cid = cid
             orders.append(
                 {
                     "side": "sell",
                     "symbol": SYMBOL,
-                    "qty": s.qty,
+                    "qty": sum(s.qty for s in exiting),
                     "max_slippage_bps": MAX_SLIPPAGE_BPS,
                     "client_id": cid,
                 }
