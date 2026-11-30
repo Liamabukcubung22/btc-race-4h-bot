@@ -7,7 +7,7 @@ pullback to the fast EMA inside an uptrend:
   - EMA8 > EMA21 (uptrend), and
   - close >= EMA200 * (1 - 0.002) (not far below the slow trend), and
   - 60-bar return >= -0.1% (no sharp 1-hour slide), and
-  - close <= EMA8 * (1 + 0.0005) (pulled back to the fast EMA).
+  - close < EMA8 (pulled back to/below the fast EMA).
 
 Each slice is sold whole when any of these hits, exits decided before entries
 on every bar:
@@ -47,7 +47,6 @@ SL_GAIN = -0.002
 TRAIL_PEAK_GAIN = 0.001
 TRAIL_GIVEBACK = 0.002
 EMA200_TOL = 0.002
-PULLBACK_TOL = 0.0005
 RET60_MIN = -0.001
 
 
@@ -159,7 +158,7 @@ class Bot:
                 and close >= self.ema200 * (1.0 - EMA200_TOL)
                 and ret60 is not None
                 and ret60 >= RET60_MIN
-                and close <= self.ema8 * (1.0 + PULLBACK_TOL)
+                and close < self.ema8
             ):
                 cid = state.client_id()
                 orders.append(
